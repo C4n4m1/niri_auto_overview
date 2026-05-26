@@ -1,9 +1,16 @@
+pub mod center_single_window;
+pub mod overview_auto_zoom;
+
 use kdl::{self, KdlDocument, KdlEntry, KdlValue};
 use niri_ipc::socket::Socket;
-use niri_ipc::{Event, Request, Response};
+use niri_ipc::{Action, Event, Request, Response, Window};
 use std::env;
 use std::fs;
 use std::path;
+
+// TODO: ~ panic after Closed window
+// TODO: ~ floating window always centered
+// TODO: ~ centered window after their title change
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -13,19 +20,17 @@ fn main() {
         Some(val) => val.join(path::Path::new(".config/niri/overview.kdl")),
         None => panic!("can't get home_dir"),
     };
-    println!("config_path : {config_path:?}");
 
     let settings_content = fs::read_to_string(&config_path).expect("Failed to read  content");
-    // println!("config file content : \n {settings_content}");
+    let mut setting_obj: KdlDocument = settings_content.parse().expect("Failed to parse KDL");
 
     let mut socket = Socket::connect().expect("Can't connect to niri ipc");
     let reply = socket
         .send(Request::EventStream)
         .expect("Failed to get event stream from niri");
 
-    let mut nb_workspace: u32;
-
-    let mut setting_obj: KdlDocument = settings_content.parse().expect("Failed to parse KDL");
+    let mut getters_socket = Socket::connect().expect("Can't connect to niri ipc");
+    let mut windows_list: Vec<Window> = center_single_window::get_windows(&mut getters_socket);
 
     if matches!(reply, Ok(Response::Handled)) {
         let mut read_event = socket.read_events();
@@ -33,30 +38,8 @@ fn main() {
             if verbose {
                 println!("Received event: {event:?}");
             }
-
-            if let Event::WorkspacesChanged { workspaces } = event {
-                nb_workspace = workspaces.len() as u32;
-                println!("Nombre de workspaces : {nb_workspace}");
-
-                let zoom_val: &mut KdlEntry = setting_obj
-                    .get_mut("overview")
-                    .and_then(|ovw| ovw.children_mut().as_mut())
-                    .and_then(|children| children.get_mut("zoom"))
-                    .and_then(|node| node.entry_mut(0))
-                    .expect("Failed to fetch zoom value from KDL config");
-
-                let zoom_value_updated = match nb_workspace {
-                    0..3 => 1.0,
-                    3 => 0.65,
-                    4 => 0.45,
-                    5.. => 0.25,
-                };
-
-                zoom_val.set_value(KdlValue::Float(zoom_value_updated));
-                zoom_val.clear_format();
-                let setting_obj_str = setting_obj.to_string();
-                fs::write(&config_path, setting_obj_str).expect("Failed to write to config file");
-            }
+            overview_auto_zoom::handle_event(&event, &mut setting_obj, &config_path);
+            center_single_window::handle_event(&event, &mut windows_list, &mut getters_socket);
         }
     }
 }

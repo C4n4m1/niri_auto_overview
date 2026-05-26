@@ -1,0 +1,88 @@
+use niri_ipc::socket::Socket;
+use niri_ipc::{Action, Event, Request, Response, Window};
+
+pub fn get_windows(socket: &mut Socket) -> Vec<Window> {
+    let res: Response;
+    match socket.send(Request::Windows) {
+        Ok(Ok(response)) => res = response,
+        Ok(Err(message)) => panic!("{message}"),
+        Err(err) => panic!("{err}"),
+    }
+
+    match res {
+        Response::Windows(windows) => {
+            dbg!(
+                &windows
+                    .iter()
+                    .map(|win| (win.id, win.title.clone()))
+                    .collect::<Vec<(u64, Option<String>)>>()
+            );
+            return windows.to_vec();
+        }
+        _ => panic!("Failed to get windows list from niri_ipc"),
+    }
+}
+
+pub fn handle_event(event: &Event, windows_list: &mut Vec<Window>, socket: &mut Socket) {
+    match &event {
+        Event::WindowOpenedOrChanged { window } => {
+            let window_with_same_workspace = windows_list
+                .iter()
+                .filter(|win| match win.workspace_id {
+                    Some(wid) => return wid == window.id,
+                    None => return false,
+                })
+                .count() as u64;
+            if window_with_same_workspace == 0 {
+                _ = &mut socket
+                    .send(Request::Action(Action::CenterColumn {}))
+                    .expect("Failed to get event stream from niri");
+            }
+            *windows_list = get_windows(socket);
+        }
+        Event::WindowClosed { id } => {
+            dbg!(id);
+            let workspace_id = windows_list
+                .iter()
+                .find(|win| win.id == *id)
+                .and_then(|win| win.workspace_id)
+                .expect("Closed window id not in workspaces list");
+            let window_with_same_workspace = windows_list
+                .iter()
+                .filter(|win| match win.workspace_id {
+                    Some(wid) => return wid == workspace_id,
+                    None => return false,
+                })
+                .count() as u64;
+            if window_with_same_workspace == 2 {
+                _ = &mut socket
+                    .send(Request::Action(Action::CenterColumn {}))
+                    .expect("Failed to get event stream from niri");
+            }
+            *windows_list = get_windows(socket);
+        }
+        Event::WindowLayoutsChanged { changes } => {
+            for (id, _) in changes {
+                let workspace_id = windows_list
+                    .iter()
+                    .find(|win| win.id == *id)
+                    .and_then(|win| win.workspace_id)
+                    .expect("Closed window id not in workspaces list");
+                let window_with_same_workspace = windows_list
+                    .iter()
+                    .filter(|win| match win.workspace_id {
+                        Some(wid) => return wid == workspace_id,
+                        None => return false,
+                    })
+                    .count() as u64;
+                if window_with_same_workspace == 1 {
+                    _ = socket
+                        .send(Request::Action(Action::CenterColumn {}))
+                        .expect("Failed to get event stream from niri");
+                }
+                *windows_list = get_windows(socket);
+            }
+        }
+        _ => {}
+    }
+}
