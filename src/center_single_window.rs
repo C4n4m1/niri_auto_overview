@@ -14,8 +14,8 @@ pub fn get_windows(socket: &mut Socket) -> Vec<Window> {
             dbg!(
                 &windows
                     .iter()
-                    .map(|win| (win.id, win.title.clone()))
-                    .collect::<Vec<(u64, Option<String>)>>()
+                    .map(|win| (win.id, win.title.clone(), win.workspace_id))
+                    .collect::<Vec<(u64, Option<String>, Option<u64>)>>()
             );
             return windows.to_vec();
         }
@@ -25,23 +25,31 @@ pub fn get_windows(socket: &mut Socket) -> Vec<Window> {
 
 pub fn handle_event(event: &Event, windows_list: &mut Vec<Window>, socket: &mut Socket) {
     match &event {
+        Event::WindowsChanged { windows } => {
+            *windows_list = windows.to_vec();
+            println!("WindowsChanged");
+        }
         Event::WindowOpenedOrChanged { window } => {
-            let window_with_same_workspace = windows_list
-                .iter()
-                .filter(|win| match win.workspace_id {
-                    Some(wid) => return wid == window.id,
-                    None => return false,
-                })
-                .count() as u64;
-            if window_with_same_workspace == 0 {
-                _ = &mut socket
-                    .send(Request::Action(Action::CenterColumn {}))
-                    .expect("Failed to get event stream from niri");
+            println!("Window opened or changed : {} ", &window.id);
+            // println!("window_with_same_workspace : {window_with_same_workspace}");
+            match window.workspace_id {
+                None => {}
+                Some(w_id) => {
+                    let window_with_same_workspace = windows_list
+                        .iter()
+                        .filter(|w| w.workspace_id == Some(w_id))
+                        .count() as u64;
+                    if window_with_same_workspace == 0 {
+                        _ = &mut socket
+                            .send(Request::Action(Action::CenterColumn {}))
+                            .expect("Failed to get event stream from niri");
+                    }
+                }
             }
             *windows_list = get_windows(socket);
         }
         Event::WindowClosed { id } => {
-            dbg!(id);
+            println!("Window Closed : {id} ");
             let workspace_id = windows_list
                 .iter()
                 .find(|win| win.id == *id)
@@ -62,6 +70,7 @@ pub fn handle_event(event: &Event, windows_list: &mut Vec<Window>, socket: &mut 
             *windows_list = get_windows(socket);
         }
         Event::WindowLayoutsChanged { changes } => {
+            println!("WindowLayoutsChanged");
             for (id, _) in changes {
                 let workspace_id = windows_list
                     .iter()

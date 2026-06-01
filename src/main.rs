@@ -1,16 +1,14 @@
 pub mod center_single_window;
 pub mod overview_auto_zoom;
 
-use kdl::{self, KdlDocument, KdlEntry, KdlValue};
+use kdl::{self, KdlDocument};
 use niri_ipc::socket::Socket;
-use niri_ipc::{Action, Event, Request, Response, Window};
+use niri_ipc::{Request, Response, Window};
 use std::env;
 use std::fs;
 use std::path;
 
 // TODO: ~ panic after Closed window
-// TODO: ~ floating window always centered
-// TODO: ~ centered window after their title change
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -30,7 +28,7 @@ fn main() {
         .expect("Failed to get event stream from niri");
 
     let mut getters_socket = Socket::connect().expect("Can't connect to niri ipc");
-    let mut windows_list: Vec<Window> = center_single_window::get_windows(&mut getters_socket);
+    let mut windows_list: Vec<Window> = Default::default();
 
     if matches!(reply, Ok(Response::Handled)) {
         let mut read_event = socket.read_events();
@@ -38,8 +36,8 @@ fn main() {
             if verbose {
                 println!("Received event: {event:?}");
             }
-            overview_auto_zoom::handle_event(&event, &mut setting_obj, &config_path);
             center_single_window::handle_event(&event, &mut windows_list, &mut getters_socket);
+            overview_auto_zoom::handle_event(&event, &mut setting_obj, &config_path);
         }
     }
 }
