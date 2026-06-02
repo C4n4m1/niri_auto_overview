@@ -1,4 +1,4 @@
-# Niri Auto Overview
+# Niri utils
 This is a minimalist project to change the value of overview zoom in niri based on the number of workspaces.
 
 ## Setup
@@ -12,16 +12,22 @@ import ("overview.kdl")
 
 ## Usage
 Clone this repo.
-Compile the zig file `auto_ovw.zig` 
+then compile the project
 
 ```sh
 git clone https://github.com/C4n4m1/niri_auto_overview
 cd niri_auto_overview
-zig build-exe run auto_ovw
+cargo build --release
 ```
-And exec the created binary on startup.
 
-## TO DO
-- [ ] Config File
-- [ ] Proper installation in ~/.local/bin/ using zig build system
-- [ ] More command options ( one to set config and one to set target file )
+You can add the created binary to your path.
+
+```sh
+cp ./target/release/niri_auto_overview ~/.local/bin/niri_util
+```
+
+and then start the program at start up
+
+```sh
+spawn-sh-at-startup "~/.local/bin/niri_utils"
+```

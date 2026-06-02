@@ -50,46 +50,48 @@ pub fn handle_event(event: &Event, windows_list: &mut Vec<Window>, socket: &mut 
         }
         Event::WindowClosed { id } => {
             println!("Window Closed : {id} ");
-            let workspace_id = windows_list
+            let workspace_id: Option<u64> = windows_list
                 .iter()
                 .find(|win| win.id == *id)
-                .and_then(|win| win.workspace_id)
-                .expect("Closed window id not in workspaces list");
-            let window_with_same_workspace = windows_list
-                .iter()
-                .filter(|win| match win.workspace_id {
-                    Some(wid) => return wid == workspace_id,
-                    None => return false,
-                })
-                .count() as u64;
-            if window_with_same_workspace == 2 {
-                _ = &mut socket
-                    .send(Request::Action(Action::CenterColumn {}))
-                    .expect("Failed to get event stream from niri");
+                .and_then(|win| win.workspace_id);
+            match workspace_id {
+                None => {}
+                Some(w_id) => {
+                    let window_with_same_workspace = windows_list
+                        .iter()
+                        .filter(|w| w.workspace_id == Some(w_id))
+                        .count() as u64;
+                    if window_with_same_workspace == 2 {
+                        _ = &mut socket
+                            .send(Request::Action(Action::CenterColumn {}))
+                            .expect("Failed to get event stream from niri");
+                    }
+                }
             }
             *windows_list = get_windows(socket);
         }
         Event::WindowLayoutsChanged { changes } => {
             println!("WindowLayoutsChanged");
             for (id, _) in changes {
-                let workspace_id = windows_list
+                let workspace_id: Option<u64> = windows_list
                     .iter()
                     .find(|win| win.id == *id)
-                    .and_then(|win| win.workspace_id)
-                    .expect("Closed window id not in workspaces list");
-                let window_with_same_workspace = windows_list
-                    .iter()
-                    .filter(|win| match win.workspace_id {
-                        Some(wid) => return wid == workspace_id,
-                        None => return false,
-                    })
-                    .count() as u64;
-                if window_with_same_workspace == 1 {
-                    _ = socket
-                        .send(Request::Action(Action::CenterColumn {}))
-                        .expect("Failed to get event stream from niri");
+                    .and_then(|win| win.workspace_id);
+                match workspace_id {
+                    None => {}
+                    Some(w_id) => {
+                        let window_with_same_workspace = windows_list
+                            .iter()
+                            .filter(|w| w.workspace_id == Some(w_id))
+                            .count()
+                            as u64;
+                        if window_with_same_workspace == 1 {
+                            _ = &mut socket
+                                .send(Request::Action(Action::CenterColumn {}))
+                                .expect("Failed to get event stream from niri");
+                        }
+                    }
                 }
-                *windows_list = get_windows(socket);
             }
         }
         _ => {}
